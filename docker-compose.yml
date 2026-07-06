@@ -1,0 +1,73 @@
+version: '3.8'
+
+services:
+  app:
+    build: .
+    container_name: order-api
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4317
+      - PAYMENT_SERVICE_URL=http://mock-payment-service:8081
+    depends_on:
+      - jaeger
+      - mock-payment-service
+    networks:
+      - observability-network
+
+  mock-payment-service:
+    build: .
+    container_name: mock-payment-service
+    command: npm run start:mock
+    ports:
+      - "8081:8081"
+    environment:
+      - PORT=8081
+    networks:
+      - observability-network
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+    depends_on:
+      - app
+    networks:
+      - observability-network
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: jaeger
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+      - "4318:4318"
+    networks:
+      - observability-network
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
+      - ./observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards
+      - ./observability/grafana/service_health.json:/var/lib/grafana/dashboards/service_health.json
+      - ./observability/grafana/business_kpis.json:/var/lib/grafana/dashboards/business_kpis.json
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+      - jaeger
+    networks:
+      - observability-network
+
+networks:
+  observability-network:
+    driver: bridge

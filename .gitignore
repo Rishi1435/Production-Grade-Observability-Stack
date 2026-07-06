@@ -1,0 +1,4 @@
+node_modules/
+.env
+*.log
+observability_stack_postman_collection.json
